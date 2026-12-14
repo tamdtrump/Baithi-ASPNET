@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: somee-deployment
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
     runs-on: windows-latest
@@ -31,6 +35,29 @@ jobs:
       - name: Publish project
         run: dotnet publish Baithi.csproj -c Release -o publish --no-build
 
+      - name: Stop ASP.NET application
+        shell: pwsh
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIRECTORY: ${{ secrets.FTP_DIRECTORY }}
+        run: |
+          Set-Content app_offline.htm "<html><body>Website is being updated.</body></html>"
+
+          $ftpUrl = "ftp://$env:FTP_SERVER$env:FTP_DIRECTORY"
+
+          curl.exe --fail --show-error --silent `
+            --user "$($env:FTP_USERNAME):$($env:FTP_PASSWORD)" `
+            --upload-file app_offline.htm `
+            "${ftpUrl}app_offline.htm"
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Cannot upload app_offline.htm"
+          }
+
+          Start-Sleep -Seconds 30
+
       - name: Deploy to Somee
         uses: SamKirkland/FTP-Deploy-Action@v4.4.0
         with:
@@ -41,3 +68,27 @@ jobs:
           port: 21
           local-dir: ./publish/
           server-dir: ${{ secrets.FTP_DIRECTORY }}
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/app_offline.htm
+
+      - name: Start ASP.NET application
+        if: success()
+        shell: pwsh
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIRECTORY: ${{ secrets.FTP_DIRECTORY }}
+        run: |
+          $ftpUrl = "ftp://$env:FTP_SERVER$env:FTP_DIRECTORY"
+
+          curl.exe --fail --show-error --silent `
+            --user "$($env:FTP_USERNAME):$($env:FTP_PASSWORD)" `
+            --quote "DELE app_offline.htm" `
+            --list-only "$ftpUrl"
+
+          if ($LASTEXITCODE -ne 0) {
+              throw "Cannot remove app_offline.htm"
+          }

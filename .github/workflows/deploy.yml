@@ -1,0 +1,43 @@
+name: Deploy ASP.NET Core to Somee
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-deploy:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore Baithi.csproj
+
+      - name: Build project
+        run: dotnet build Baithi.csproj -c Release --no-restore
+
+      - name: Publish project
+        run: dotnet publish Baithi.csproj -c Release -o publish --no-build
+
+      - name: Deploy to Somee
+        uses: SamKirkland/FTP-Deploy-Action@v4.4.0
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          protocol: ftp
+          port: 21
+          local-dir: ./publish/
+          server-dir: ${{ secrets.FTP_DIRECTORY }}

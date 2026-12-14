@@ -86,7 +86,7 @@ jobs:
 
           curl.exe --fail --show-error --silent `
             --user "$($env:FTP_USERNAME):$($env:FTP_PASSWORD)" `
-            --quote "DELE app_offline.htm" `
+            --quote "+DELE app_offline.htm" `
             --list-only "$ftpUrl"
 
           if ($LASTEXITCODE -ne 0) {
